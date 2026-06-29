@@ -1,0 +1,21 @@
+{
+  "name": "figma-motion-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Claude Code -> MCP -> Figma plugin bridge to author Figma Motion (keyframes / animation styles) programmatically.",
+  "bin": {
+    "figma-motion-mcp": "server/mcp-server.js"
+  },
+  "scripts": {
+    "start": "node server/mcp-server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "ws": "^8.18.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "1.130.0"
+  }
+}

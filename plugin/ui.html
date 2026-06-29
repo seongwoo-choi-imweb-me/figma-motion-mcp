@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { font-family: Inter, -apple-system, sans-serif; margin: 0; padding: 12px; color: #333; }
+      h1 { font-size: 12px; margin: 0 0 8px; }
+      #status { font-size: 11px; padding: 6px 8px; border-radius: 6px; background: #f3f3f3; }
+      .ok { background: #e6f4ea; color: #137333; }
+      .err { background: #fce8e6; color: #c5221f; }
+      #log { margin-top: 8px; font-size: 10px; color: #888; white-space: pre-wrap; max-height: 90px; overflow: auto; }
+      input { width: 100%; box-sizing: border-box; font-size: 11px; padding: 4px; margin-top: 6px; }
+    </style>
+  </head>
+  <body>
+    <h1>Figma Motion MCP</h1>
+    <div id="status">Connecting…</div>
+    <input id="url" value="ws://localhost:3055" />
+    <div id="log"></div>
+
+    <script>
+      var statusEl = document.getElementById("status");
+      var logEl = document.getElementById("log");
+      var urlEl = document.getElementById("url");
+      var ws = null;
+      var retry = null;
+
+      function log(s) {
+        logEl.textContent = (new Date().toLocaleTimeString() + "  " + s + "\n" + logEl.textContent).slice(0, 2000);
+      }
+      function setStatus(text, cls) {
+        statusEl.textContent = text;
+        statusEl.className = cls || "";
+      }
+
+      function connect() {
+        var url = urlEl.value.trim();
+        try {
+          ws = new WebSocket(url);
+        } catch (e) {
+          setStatus("Bad URL", "err");
+          return;
+        }
+        setStatus("Connecting to " + url + "…");
+
+        ws.onopen = function () {
+          setStatus("Connected — bridge ready", "ok");
+          log("connected");
+        };
+
+        // server -> main thread
+        ws.onmessage = function (ev) {
+          var m;
+          try { m = JSON.parse(ev.data); } catch (e) { return; }
+          log("→ " + m.command + " (#" + m.id + ")");
+          parent.postMessage(
+            { pluginMessage: { type: "command", id: m.id, command: m.command, params: m.params } },
+            "*"
+          );
+        };
+
+        ws.onclose = function () {
+          setStatus("Disconnected — retrying…", "err");
+          if (retry) clearTimeout(retry);
+          retry = setTimeout(connect, 1500);
+        };
+        ws.onerror = function () {
+          log("socket error");
+        };
+      }
+
+      // main thread -> server
+      window.onmessage = function (event) {
+        var msg = event.data.pluginMessage;
+        if (!msg || msg.type !== "response") return;
+        log("← #" + msg.id + (msg.ok ? " ok" : " err: " + msg.error));
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ id: msg.id, ok: msg.ok, result: msg.result, error: msg.error }));
+        }
+      };
+
+      urlEl.onchange = function () {
+        if (ws) { try { ws.close(); } catch (e) {} }
+        connect();
+      };
+
+      connect();
+    </script>
+  </body>
+</html>
